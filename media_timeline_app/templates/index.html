@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本地媒体时间轴</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+<div class="container">
+    <h1>本地图片与视频管理</h1>
+    <form method="post" class="path-form">
+        <input id="selectedRootInput" type="text" name="selected_root" placeholder="输入本地目录，例如 C:\Users\Public\Pictures" value="{{ selected_root }}">
+        <button type="button" id="browseBtn">浏览...</button>
+        <button type="submit">选择目录</button>
+    </form>
+
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+
+    {% if selected_root %}
+        <p class="meta">已选根目录：{{ selected_root }}</p>
+    {% endif %}
+
+    {% if current_directory %}
+        <p class="meta">当前目录：{{ current_directory }}</p>
+    {% endif %}
+
+    {% if current_relative %}
+        <a class="back-link" href="{{ url_for('index', path=current_relative.rsplit('/', 1)[0] if '/' in current_relative else '') }}">返回上一级</a>
+    {% endif %}
+
+    <ul class="timeline">
+        {% for item in timeline %}
+            <li class="timeline-item">
+                <div class="time">{{ item.created_at_text }}</div>
+                <div class="content">
+                    {% if item.type == 'folder' %}
+                        <a class="folder-link" href="{{ url_for('index', path=item.relative_path) }}">[文件夹] {{ item.name }}</a>
+                    {% elif item.type == 'image' %}
+                        <div class="media-card">
+                            <img src="{{ url_for('thumbnail', path=item.relative_path) }}"
+                                 data-full="{{ url_for('media', path=item.relative_path) }}"
+                                 alt="{{ item.name }}"
+                                 class="thumb image-preview">
+                            <p>{{ item.name }}</p>
+                        </div>
+                    {% elif item.type == 'video' %}
+                        <div class="media-card">
+                            <video class="thumb" controls preload="metadata">
+                                <source src="{{ url_for('media', path=item.relative_path) }}">
+                            </video>
+                            <p>{{ item.name }}</p>
+                        </div>
+                    {% else %}
+                        <a href="{{ url_for('media', path=item.relative_path) }}" target="_blank" rel="noopener">[文件] {{ item.name }}</a>
+                    {% endif %}
+                </div>
+            </li>
+        {% else %}
+            <li class="timeline-item">
+                <div class="time">--</div>
+                <div class="content">此目录为空，或暂时没有可展示内容。</div>
+            </li>
+        {% endfor %}
+    </ul>
+</div>
+
+<div id="previewModal" class="modal">
+    <span class="close">&times;</span>
+    <img id="previewImage" class="modal-content" alt="预览图">
+</div>
+
+<script>
+    const selectedRootInput = document.getElementById("selectedRootInput");
+    const browseBtn = document.getElementById("browseBtn");
+    const modal = document.getElementById("previewModal");
+    const modalImage = document.getElementById("previewImage");
+    const closeBtn = document.querySelector(".close");
+
+    browseBtn.addEventListener("click", async () => {
+        browseBtn.disabled = true;
+        browseBtn.textContent = "打开中...";
+        try {
+            const response = await fetch("{{ url_for('browse_folder') }}", {
+                method: "POST"
+            });
+            const data = await response.json();
+            if (data.ok && data.path) {
+                selectedRootInput.value = data.path;
+            } else if (data.message) {
+                alert(data.message);
+            }
+        } catch (error) {
+            alert("打开系统文件夹选择框失败，请稍后重试。");
+        } finally {
+            browseBtn.disabled = false;
+            browseBtn.textContent = "浏览...";
+        }
+    });
+
+    document.querySelectorAll(".image-preview").forEach((img) => {
+        img.addEventListener("click", () => {
+            modal.style.display = "block";
+            modalImage.src = img.dataset.full;
+        });
+    });
+
+    closeBtn.addEventListener("click", () => {
+        modal.style.display = "none";
+    });
+
+    modal.addEventListener("click", (event) => {
+        if (event.target === modal) {
+            modal.style.display = "none";
+        }
+    });
+</script>
+</body>
+</html>
